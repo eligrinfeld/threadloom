@@ -1,6 +1,6 @@
 # Threadloom
 
-Turn a photograph into a continuous-thread string-art pattern. Make your own nail board and use a visual or voice-guided assembly guide to wind a single thread between numbered nails.
+Turn a photograph into a continuous-thread string-art pattern. Make your own nail board and use a visual or voice-guided assembly guide to wind a black thread (or optional black and white correction layers) between numbered nails.
 
 Threadloom is an independent, browser-only tool written in plain HTML, CSS and JavaScript. It does not require an account, activation code, subscription, API key, build process, or backend.
 
@@ -18,9 +18,9 @@ Threadloom is an independent, browser-only tool written in plain HTML, CSS and J
    Open http://localhost:8000 in your browser.
 3. Choose a photograph (try the built-in studio portrait or landscape for a starting point). Use the visual photo guide and local suitability assessment to select a sharp, simple image. Auto enhance is optional; crop, zoom and adjust contrast to isolate the subject. For portraits, position the adjustable focus ellipse over the eyes, nose and mouth.
 4. Choose a round, rectangular or square frame. Select a standard stretched-canvas preset (8 × 10 through 36 × 48 inches) or enter measured outer dimensions, select inches or centimeters, swap portrait/landscape orientation, and set the nail inset from each outside edge. Choose a benchmarked detail preset (or customize nail count, pass limit and darkness), then click **Generate string art**.
-5. Compare the original and simulated artwork in split view; the prepared photo is available separately. Review the simulation match, detail similarity, tonal error reduction and focus-area fit before winding. Try High detail if important features are missing. Download the nail sequence, print the assembly guide, or export your project as JSON.
+5. Compare the original and simulated artwork in split view; the prepared photo is available separately. Review the simulation match, detail similarity, tonal error reduction and focus-area fit before winding. Try Fine portrait for a thinner black thread or Two-thread portrait for a black/white/black build if important features are missing. Download the nail sequence, print the assembly guide, or export your project as JSON.
 6. Use **Build your board** for the material list, nail-coordinate CSV and printable full-size tiled template.
-7. Open **Assembly guide** to follow the numbered nails. Tie the thread at the starting nail, wrap the destination nail, and mark each pass as complete. Hands-free mode is optional: pause it if you fall behind.
+7. Open **Assembly guide** to follow the numbered nails. Tie the thread at the starting nail, wrap the destination nail, and mark each pass as complete. Hands-free mode is optional: pause it if you fall behind. The optional two-thread guide automatically stops at a color change: tie off at the current nail, tie on the next color at the same nail, then wrap the destination.
 
 Photos are processed locally in the browser. Generated patterns and assembly progress are saved in browser storage when supported; export a project file for backup or transfer. The project JSON can contain a cropped image, so share it only when you intend to share that image. Browser speech synthesis depends on the device and its installed voices.
 
@@ -35,7 +35,7 @@ A suggested starting setup for a readily available rectangular stretched canvas:
 | Nail perimeter | 14.5 × 18.5 in (36.83 × 46.99 cm) |
 | Nails | 200 small, smooth, narrow-headed pins plus spares |
 | Spacing | Approx. 8.4 mm along the perimeter |
-| Thread | Strong fine black polyester or nylon; use the generated length estimate and buy extra |
+| Thread | Strong fine black polyester or nylon; optional white thread of matching thickness; use the generated per-color length estimate and buy extra |
 | Tools | Hammer, measuring ruler, pencil, tape, printer, eye protection |
 
 Round and square boards are supported too; the original 50 × 50 cm round board with a 2 cm inset retains a 46 cm nail circle and about 7.2 mm nominal spacing.
@@ -48,7 +48,7 @@ Once every pass is complete, tie the thread securely to the final nail.
 
 ## How it works
 
-The photograph is cropped to the selected nail-area aspect ratio and reduced to a grayscale darkness map with a maximum dimension of 224 pixels. Geometry is expressed in physical centimeters, then projected onto the raster. The target is masked to the inset round or rectangular region. A Web Worker precomputes fractional anti-aliased rasterized lines between valid pairs of nails spaced equally along the inset perimeter. Starting from the first nail, the greedy optimizer chooses the next connection based on the estimated reduction in weighted squared darkness error (with optional portrait focus and local-detail weighting), while avoiding very short chords and recently visited nails and lightly penalizing repeated chords. It updates accumulated opacity after each pass. The sequence is one continuous path, not a collection of disconnected lines.
+The photograph is cropped to the selected nail-area aspect ratio and reduced to a grayscale darkness map with a maximum dimension of 224 pixels. Geometry is expressed in physical centimeters, then projected onto the raster. The target is masked to the inset round or rectangular region. A Web Worker precomputes fractional anti-aliased rasterized lines between valid pairs of nails spaced equally along the inset perimeter. Starting from the first nail, the greedy optimizer chooses the next connection based on the estimated reduction in weighted squared darkness error (with optional portrait focus and local-detail weighting), while avoiding very short chords and recently visited nails and lightly penalizing repeated chords. It updates accumulated opacity after each pass. The sequence is one continuous path, not a collection of disconnected lines. In v5, portrait mode also weights gradients to better retain facial detail. The optional layered profile composites black, white and black in order, with two tie-off points at the same physical nails; its guide and print/text exports identify the color for each pass.
 
 Thread length is calculated from the Euclidean distances between the actual physical nail coordinates, plus a 15% allowance for wraps and waste. The algorithm keeps the best continuous prefix and may stop before the selected maximum. Quick, Efficient, Balanced and High detail presets use offline-tested combinations of nails, opacity and pass limits. Balanced defaults to 240 nails, 4,500 maximum passes and 5.5% modeled opacity. On small boards the recommended count is reduced to aim for 5 mm nominal spacing where the 80-nail minimum permits. Manual adjustment switches to Custom; saving/restoring an existing project preserves its path and nail count. More passes and lower opacity can increase fine detail but substantially increase winding time and thread length. Straight-edge connections on rectangular frames are excluded.
 
@@ -62,7 +62,7 @@ The UI renders the same physical geometry on Canvas, provides winding progress a
 
 Instead of repeatedly searching settings for every uploaded photo, development runs a parameter sweep on representative public fictional fixtures. The independent 1200-pixel renderer draws the actual continuous paths and scores their appearance against the original grayscale crop, separately from the worker's optimization loss. It also records physical thread length and actual passes; the worker may stop early.
 
-The tested grid covers four nail counts, three pass/opacity tiers, five photo/frame scenarios, then six refinements across three promising scenarios. See [benchmark results and methodology](benchmarks/README.md) and [reproducible sweep](benchmarks/sweep.mjs). The guidance optimizes quality versus build effort rather than assuming the largest possible nail count is best. It is not a trained neural model, automatic face detection, or a guarantee of likeness.
+The tested grid covers four nail counts, three pass/opacity tiers, five photo/frame scenarios, then six refinements across three promising scenarios. The additional v5 portrait benchmark compares coarse, v4 high detail, feature-aware high detail, fine black and black/white/black profiles in 20 runs. See [benchmark results and methodology](benchmarks/README.md) and [reproducible sweep](benchmarks/sweep.mjs). The guidance optimizes quality versus build effort rather than assuming the largest possible nail count is best. It is not a trained neural model, automatic face detection, or a guarantee of likeness.
 
 ## Development
 
@@ -75,7 +75,7 @@ Run the tests with Node.js 18 or newer:
 node --test tests/worker.test.mjs
 ```
 
-Version 1 and 2 projects are migrated to version 3 without changing the circular nail positions, path, or assembly progress. Automated tests cover circle, square, portrait and landscape geometry, tile sizing, valid continuous paths, exact lengths, project migration, image assessment, enhancement, quality metrics, portrait settings, straight-edge exclusion, recommended preset geometry and original-image provenance. Version 3 retains a cropped original and prepared image where available. The portrait example was browser-tested in round and 16 × 20-inch rectangular frames, including split view, high-detail generation and winding. Actual finished artwork depends on thread thickness, nail placement and tension; a physical portrait has not yet been validated against the simulation. Print scaling and speech support vary by browser and device.
+Version 1 and 2 projects are migrated to version 3 without changing the circular nail positions, path, or assembly progress. Automated tests cover circle, square, portrait and landscape geometry, tile sizing, valid continuous paths, exact lengths, project migration, image assessment, enhancement, quality metrics, portrait settings, straight-edge exclusion, recommended preset geometry and original-image provenance. Version 3 retains a cropped original and prepared image where available. Version 4 stores per-pass colors for the optional layered workflow. The original and prepared PNGs are restored directly without repeatedly re-cropping, and existing paths remain unchanged. The portrait example was browser-tested in round and 16 × 20-inch rectangular frames, including split view, high-detail generation and winding. The two-thread guide was exercised in the browser, including a color change and manual confirmation. Actual finished artwork depends on thread thickness, nail placement and tension; a physical portrait has not yet been validated against the simulation. Print scaling and speech support vary by browser and device.
 
 ## Contributions
 
