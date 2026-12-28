@@ -16,9 +16,9 @@ Threadloom is an independent, browser-only tool written in plain HTML, CSS and J
    ```
 
    Open http://localhost:8000 in your browser.
-3. Choose a photograph (the built-in cat example is a good starting point). Crop, zoom and adjust contrast to isolate the subject.
+3. Choose a photograph (try the built-in studio portrait or landscape for a starting point). Use the visual photo guide and local suitability assessment to select a sharp, simple image. Auto enhance is optional; crop, zoom and adjust contrast to isolate the subject. For portraits, position the adjustable focus ellipse over the eyes, nose and mouth.
 4. Choose a round, rectangular or square frame. Select a standard stretched-canvas preset (8 × 10 through 36 × 48 inches) or enter measured outer dimensions, select inches or centimeters, swap portrait/landscape orientation, and set the nail inset from each outside edge. Set the nail count, thread passes and darkness, then click **Generate string art**.
-5. Preview the result or compare it with the grayscale source. Download the nail sequence, print the assembly guide, or export your project as JSON.
+5. Compare original, prepared and simulated images in split view. Review the simulation match, detail similarity, tonal error reduction and focus-area fit before winding. Try High detail if important features are missing. Download the nail sequence, print the assembly guide, or export your project as JSON.
 6. Use **Build your board** for the material list, nail-coordinate CSV and printable full-size tiled template.
 7. Open **Assembly guide** to follow the numbered nails. Tie the thread at the starting nail, wrap the destination nail, and mark each pass as complete. Hands-free mode is optional: pause it if you fall behind.
 
@@ -48,9 +48,13 @@ Once every pass is complete, tie the thread securely to the final nail.
 
 ## How it works
 
-The photograph is cropped to the selected nail-area aspect ratio and reduced to a grayscale darkness map with a maximum dimension of 224 pixels. Geometry is expressed in physical centimeters, then projected onto the raster. The target is masked to the inset round or rectangular region. A Web Worker precomputes rasterized lines between valid pairs of nails spaced equally along the inset perimeter. Starting from the first nail, the greedy optimizer chooses the next connection based on the estimated reduction in squared darkness error, while avoiding very short chords and recently visited nails and lightly penalizing repeated chords. It updates accumulated opacity after each pass. The sequence is one continuous path, not a collection of disconnected lines.
+The photograph is cropped to the selected nail-area aspect ratio and reduced to a grayscale darkness map with a maximum dimension of 224 pixels. Geometry is expressed in physical centimeters, then projected onto the raster. The target is masked to the inset round or rectangular region. A Web Worker precomputes fractional anti-aliased rasterized lines between valid pairs of nails spaced equally along the inset perimeter. Starting from the first nail, the greedy optimizer chooses the next connection based on the estimated reduction in weighted squared darkness error (with optional portrait focus and local-detail weighting), while avoiding very short chords and recently visited nails and lightly penalizing repeated chords. It updates accumulated opacity after each pass. The sequence is one continuous path, not a collection of disconnected lines.
 
-Thread length is calculated from the Euclidean distances between the actual physical nail coordinates, plus a 15% allowance for wraps and waste. The algorithm may stop before the selected maximum when additional passes are no longer improving the approximation.
+Thread length is calculated from the Euclidean distances between the actual physical nail coordinates, plus a 15% allowance for wraps and waste. The algorithm keeps the best continuous prefix and may stop before the selected maximum. Quick, Balanced and High detail presets allow 1,500, 3,500 and 7,000 passes; more passes and lower opacity can increase fine detail but substantially increase winding time and thread length. Straight-edge connections on rectangular frames are excluded.
+
+## Photo and pattern quality
+
+The visual guide uses fictional example photographs. Suitability checks tonal separation, edge definition, brightness and competing peripheral detail locally; these are image heuristics, not face recognition. Automatic enhancement uses percentile tone stretching, midtone brightening, smoothing and local contrast. Portrait mode prioritizes the manually adjustable subject ellipse. Optional peripheral lightening is not background segmentation. The quality score compares the actual simulated artwork with the prepared target using multiscale detail correlation, tonal error and structural similarity. It is not calibrated against physical builds or human likeness ratings. A poor score is a reason to inspect the split view, not a definitive judgment.
 
 The UI renders the same physical geometry on Canvas, provides winding progress and optional speech synthesis, and generates an ordered text list, PNG, project JSON, coordinate CSV, and print-ready guides. There are no third-party runtime dependencies.
 
@@ -65,7 +69,7 @@ Run the tests with Node.js 18 or newer:
 node --test tests/worker.test.mjs
 ```
 
-Version 1 projects are migrated to version 2 without changing the circular nail positions, path, or assembly progress. Automated tests cover circle, square, portrait and landscape geometry, tile sizing, valid continuous paths, exact lengths and project migration. The initial version was browser-tested for generation and winding. Actual finished artwork depends on thread thickness, nail placement and tension; a physical portrait has not yet been validated against the simulation. Print scaling and speech support vary by browser and device.
+Version 1 and 2 projects are migrated to version 3 without changing the circular nail positions, path, or assembly progress. Automated tests cover circle, square, portrait and landscape geometry, tile sizing, valid continuous paths, exact lengths, project migration, image assessment, enhancement, quality metrics, portrait settings and straight-edge exclusion. Version 3 retains a cropped original and prepared image where available. The portrait example was browser-tested in round and 16 × 20-inch rectangular frames, including split view, high-detail generation and winding. Actual finished artwork depends on thread thickness, nail placement and tension; a physical portrait has not yet been validated against the simulation. Print scaling and speech support vary by browser and device.
 
 ## Contributions
 
