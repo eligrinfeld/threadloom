@@ -10,7 +10,7 @@ const validateCode = script.slice(script.indexOf('function validateProject'), sc
 const tileCode = script.slice(script.indexOf('function tilePlan'), script.indexOf('function updateMaterials'));
 const geom = vm.createContext({ clamp: (v,a,b) => Math.min(b,Math.max(a,v)) });
 vm.runInContext(geometryCode + validateCode + tileCode + script.slice(script.indexOf("function boxBlur"),script.indexOf("function getFocus")), geom);
-const { normalizeFrame, innerFrame, perimeter, nailPoint, chordLength, canvasGeometry, pixelPoint, tilePlan, validateProject, photoStats, enhanceGray, patternMetrics } = geom;
+const { normalizeFrame, innerFrame, perimeter, nailPoint, chordLength, canvasGeometry, pixelPoint, tilePlan, validateProject, benchmarkPreset, photoStats, enhanceGray, patternMetrics } = geom;
 const near=(actual,expected,tol=1e-7)=>assert.ok(Math.abs(actual-expected)<=tol,`${actual} != ${expected}`);
 
 function runWorker(frame, { n = 160, max = 1500, alpha = .105, blank = false } = {}) {
@@ -156,4 +156,27 @@ test('rectangle excludes chords along a single straight side',()=>{
  const rx=f.width/2-f.inset,ry=f.height/2-f.inset;
  for(let i=1;i<path.length;i++){const a=nailPoint(path[i-1],n,f),b=nailPoint(path[i],n,f);
  assert.ok(!(Math.abs(a[0]-b[0])<1e-7&&Math.abs(Math.abs(a[0])-rx)<1e-7)&&!(Math.abs(a[1]-b[1])<1e-7&&Math.abs(Math.abs(a[1])-ry)<1e-7));}
+});
+
+test('benchmarked presets select tested nail counts, pass budgets and opacities',()=>{
+ const frame=normalizeFrame({shape:'rectangle',width:40.64,height:50.8,inset:2});
+ const expected={quick:[200,1500,.10],efficient:[240,3000,.075],balanced:[240,4500,.055],detail:[240,7000,.04]};
+ for(const [key,values] of Object.entries(expected)){
+  const p=benchmarkPreset(key,frame);assert.deepEqual([p.n,p.max,p.alpha],values);assert.equal(p.limited,false);
+ }
+ assert.equal(benchmarkPreset('custom',frame),null);
+});
+test('recommended nail count respects nominal spacing where possible without changing measured frame',()=>{
+ const frame=normalizeFrame({shape:'rectangle',width:20.32,height:25.4,inset:2});
+ const before=JSON.stringify(frame),p=benchmarkPreset('detail',frame);
+ assert.ok(p.n<240&&p.n>=80&&p.n%10===0);assert.ok(perimeter(frame)*10/p.n>=5);
+ assert.equal(JSON.stringify(frame),before);assert.equal(p.limited,true);
+ const tiny=normalizeFrame({shape:'circle',width:10,inset:2});
+ assert.equal(benchmarkPreset('balanced',tiny).n,80);
+});
+test('original-photo provenance is retained and legacy fallback not mislabeled',()=>{
+ const frame={shape:'rectangle',width:40.64,height:50.8,inset:2};
+ const o={version:3,n:240,alpha:.055,frame,path:[0,120],original:'data:image/png;base64,AAAA',target:'data:image/png;base64,BBBB'};
+ assert.equal(validateProject(o).originalAvailable,true);assert.equal(validateProject({...o,originalAvailable:false}).originalAvailable,false);
+ assert.equal(validateProject({...o,version:2,original:undefined}).originalAvailable,false);
 });
