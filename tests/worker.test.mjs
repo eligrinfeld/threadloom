@@ -9,8 +9,8 @@ const geometryCode = script.slice(script.indexOf('function normalizeFrame'), scr
 const validateCode = script.slice(script.indexOf('function validateProject'), script.indexOf('function restore'));
 const tileCode = script.slice(script.indexOf('function tilePlan'), script.indexOf('function updateMaterials'));
 const geom = vm.createContext({ clamp: (v,a,b) => Math.min(b,Math.max(a,v)) });
-vm.runInContext(geometryCode + validateCode + tileCode, geom);
-const { normalizeFrame, innerFrame, perimeter, nailPoint, chordLength, canvasGeometry, pixelPoint, tilePlan, validateProject } = geom;
+vm.runInContext(geometryCode + validateCode + tileCode + script.slice(script.indexOf("function boxBlur"),script.indexOf("function getFocus")), geom);
+const { normalizeFrame, innerFrame, perimeter, nailPoint, chordLength, canvasGeometry, pixelPoint, tilePlan, validateProject, photoStats, enhanceGray, patternMetrics } = geom;
 const near=(actual,expected,tol=1e-7)=>assert.ok(Math.abs(actual-expected)<=tol,`${actual} != ${expected}`);
 
 function runWorker(frame, { n = 160, max = 1500, alpha = .105, blank = false } = {}) {
@@ -28,7 +28,7 @@ function runWorker(frame, { n = 160, max = 1500, alpha = .105, blank = false } =
  const sandbox=vm.createContext({self,Float32Array,Uint16Array,Uint32Array,Math,Array});
  const worker=script.slice(script.indexOf('function generateWorker()'),script.indexOf('function cancelGeneration'));
  vm.runInContext(worker+';generateWorker()',sandbox);
- self.onmessage({data:{target,width,height,points,physicalPoints,n,max,alpha}});
+ self.onmessage({data:{target,width,height,points,physicalPoints,n,max,alpha,frame,mode:"portrait"}});
  assert.equal(result?.type,'done',result?.message);
  return result;
 }
@@ -101,7 +101,7 @@ test('pure white target produces no unnecessary passes',()=>{
 
 test('legacy round projects migrate without changing nail path, progress, or length',()=>{
  const p=validateProject({version:1,n:200,alpha:.105,diam:46,path:[0,100,50],name:'old',completed:1});
- assert.equal(p.version,2);assert.equal(p.frame.shape,'circle');near(p.frame.width,50);near(p.frame.inset,2);near(p.threadCm,46+46/Math.sqrt(2));assert.equal(p.completed,1);assert.equal(p.path.join(','),'0,100,50');
+ assert.equal(p.version,3);assert.equal(p.frame.shape,'circle');near(p.frame.width,50);near(p.frame.inset,2);near(p.threadCm,46+46/Math.sqrt(2));assert.equal(p.completed,1);assert.equal(p.path.join(','),'0,100,50');
 });
 
 test('rectangular projects restore exact dimensions, progress and computed length',()=>{
@@ -109,4 +109,51 @@ test('rectangular projects restore exact dimensions, progress and computed lengt
  const p=validateProject({version:2,n:200,alpha:.105,frame,path:[0,100],completed:1});
  near(p.frame.width,frame.width);near(p.frame.height,frame.height);near(p.frame.inset,frame.inset);near(p.threadCm,frame.height-2*frame.inset);assert.equal(p.completed,1);
  assert.throws(()=>validateProject({version:2,n:200,alpha:.105,frame:{...frame,inset:30},path:[0,100]}));
+});
+
+const focus={x:.5,y:.54,size:.62};
+const w=64,h=64,mask=new Uint8Array(w*h).fill(1);
+function fixture(fn){return Float32Array.from({length:w*h},(_,i)=>fn(i%w,Math.floor(i/w)))}
+const portrait=fixture((x,y)=>{if(((x-32)/20)**2+((y-32)/27)**2>1)return .95;if((y>23&&y<29)&&(Math.abs(x-23)<6||Math.abs(x-41)<6))return .1;if(y>42&&y<46&&Math.abs(x-32)<11)return .2;return .55+.14*Math.cos((x-32)/10)});
+test('suitability detects flat images and identifies useful contrast',()=>{
+ const flat=fixture(()=>.7);
+ assert.equal(photoStats(flat,w,h,mask,focus).level,'bad');
+ const rich=photoStats(portrait,w,h,mask,focus);
+ assert.ok(rich.range>.32);assert.notEqual(rich.level,'bad');
+});
+test('enhancement preserves white, bounds output and respects the nail mask',()=>{
+ const white=fixture(()=>1);assert.ok(enhanceGray(white,w,h,mask).every(v=>v>.999));
+ const m=mask.slice();m[0]=0;
+ const enhanced=enhanceGray(portrait,w,h,m,{auto:true,mode:'portrait',focus,soft:true});
+ assert.equal(enhanced[0],1);
+ assert.ok(enhanced.every(v=>Number.isFinite(v)&&v>=0&&v<=1));
+ assert.ok(enhanced.some((v,i)=>Math.abs(v-portrait[i])>.025));
+});
+test('peripheral lightening is optional and strongest away from the focus',()=>{
+ const gray=fixture(()=>.3);
+ const normal=enhanceGray(gray,w,h,mask,{auto:false,mode:'portrait',focus,soft:false});
+ const soft=enhanceGray(gray,w,h,mask,{auto:false,mode:'portrait',focus,soft:true});
+ assert.ok(soft[0]-normal[0]>.15);
+ assert.ok(soft[35*w+32]-normal[35*w+32]<.01);
+});
+test('quality assessment distinguishes a matching pattern from blank or inverted art',()=>{
+ const dark=Float32Array.from(portrait,v=>1-v);
+ const good=patternMetrics(dark,dark,w,h,mask,focus,'portrait');
+ const blank=patternMetrics(dark,new Float32Array(w*h),w,h,mask,focus,'portrait');
+ const inverted=patternMetrics(dark,portrait,w,h,mask,focus,'portrait');
+ assert.equal(good.score,100);assert.ok(good.detailMatch>.99);
+ assert.ok(blank.score<good.score-50);assert.ok(inverted.score<good.score-50);
+});
+test('v3 project preserves portrait focus, prepared and original crops, settings and high-detail paths',()=>{
+ const frame={shape:'rectangle',width:40.64,height:50.8,inset:1.905};
+ const path=Array.from({length:7001},(_,i)=>i%2?100:0);
+ const p=validateProject({version:3,n:200,alpha:.04,frame,path,completed:5500,optimization:'portrait',focus:{x:.4,y:.55,size:.5},enhanced:true,settings:{contrast:1.2,brightness:8,soft:true},target:'data:image/png;base64,AAAA',original:'data:image/png;base64,BBBB'});
+ assert.equal(p.version,3);assert.equal(p.path.length,7001);assert.equal(p.completed,5500);assert.equal(p.optimization,'portrait');assert.equal(p.focus.x,.4);assert.equal(p.enhanced,true);assert.equal(p.settings.soft,true);assert.equal(p.original,'data:image/png;base64,BBBB');
+});
+test('rectangle excludes chords along a single straight side',()=>{
+ const f=normalizeFrame({shape:'rectangle',width:40.64,height:50.8,inset:1.905}),n=160;
+ const {path}=runWorker(f,{n,max:500});
+ const rx=f.width/2-f.inset,ry=f.height/2-f.inset;
+ for(let i=1;i<path.length;i++){const a=nailPoint(path[i-1],n,f),b=nailPoint(path[i],n,f);
+ assert.ok(!(Math.abs(a[0]-b[0])<1e-7&&Math.abs(Math.abs(a[0])-rx)<1e-7)&&!(Math.abs(a[1]-b[1])<1e-7&&Math.abs(Math.abs(a[1])-ry)<1e-7));}
 });
