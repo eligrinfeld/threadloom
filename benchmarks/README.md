@@ -39,3 +39,20 @@ node benchmarks/sweep.mjs --refine > refinements.jsonl
 ```
 
 Set BENCH_JOBS to limit parallel workers. The optional `--validate --holdout-only --holdout=/path/to/photo.png` command checks the chosen presets and two previous reference presets on a local photo. Never commit personal photographs or private results. The public raw measurements are in [results.jsonl](results.jsonl); runtime measurements are omitted because concurrent workers make them unsuitable for speed comparisons.
+
+## v5 portrait refinement
+
+The second benchmark tests five configurations over four scenarios (20 runs): the studio portrait on square, round and rectangular frames and the cat on a rectangular frame. It compares the rendered artwork directly to the original grayscale crop using the same metrics as above. A coarse reference approximates the low-pass/high-opacity failure mode, but does not reproduce the user's exact unknown settings.
+
+| Fixture | v4 High detail (score / detail) | v5 Fine black (score / detail) | v5 Two-thread (score / detail) |
+|---|---:|---:|---:|
+| Studio square | 70 / 60.8% | 72 / 69.5% | 79 / 72.2% |
+| Studio round | 73 / 63.5% | 74 / 70.1% | 82 / 75.7% |
+| Studio rectangle | 73 / 64.3% | 74 / 70.2% | 82 / 76.6% |
+| Cat rectangle | 72 / 60.5% | 74 / 65.4% | 82 / 74.1% |
+
+The feature-weighted black optimizer balances tonal residual and a spatial-gradient residual. The Fine portrait profile uses up to 280 nails, 8,000 passes and 2.5% modeled opacity. The optional Two-thread profile uses up to 240 nails and 8,000 passes with identical 4% modeled opacity for black and white. Its initial black foundation receives up to 55% of the budget, white correction up to 32%, and final black detail the remainder. Each phase optimizes the composited image; unused passes are not forced. In the square example, the fine black and layered variants consumed 5,824 / 6,677 passes and about 2,449 / 2,645 m respectively (including 15% allowance). The layered path improved every scenario, but needs three phases, two changes of color, and significantly more winding than v4 High detail. White thread is simulated as additive lightening through optical compositing, not literal removal of underlying thread. There has not been a physical validation of this approximation.
+
+Earlier experiments with heavier smoothing, altered targets, and local path refinement were not robust improvements and were rejected. The profiles are optional; existing single-thread sequences remain usable. This is a small comparison based on two fictional images and does not establish universal optimality. Compare the preview to the original before starting a real build.
+
+Reproduce with `node benchmarks/portrait.mjs` after installing the optional rasterizer as above. [Full results](portrait-results.jsonl).
