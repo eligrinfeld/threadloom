@@ -10,10 +10,10 @@ const validateCode = script.slice(script.indexOf('function validateProject'), sc
 const tileCode = script.slice(script.indexOf('function tilePlan'), script.indexOf('function updateMaterials'));
 const geom = vm.createContext({ clamp: (v,a,b) => Math.min(b,Math.max(a,v)) });
 vm.runInContext(geometryCode + validateCode + tileCode + script.slice(script.indexOf("function boxBlur"),script.indexOf("function getFocus")), geom);
-const { normalizeFrame, innerFrame, perimeter, nailPoint, chordLength, canvasGeometry, pixelPoint, tilePlan, validateProject, benchmarkPreset, photoStats, enhanceGray, patternMetrics } = geom;
+const { normalizeFrame, innerFrame, perimeter, nailPoint, chordLength, canvasGeometry, pixelPoint, tilePlan, validateProject, benchmarkPreset, threadByColor, instructionForPass, isColorSwitch, passColor, photoStats, enhanceGray, patternMetrics } = geom;
 const near=(actual,expected,tol=1e-7)=>assert.ok(Math.abs(actual-expected)<=tol,`${actual} != ${expected}`);
 
-function runWorker(frame, { n = 160, max = 1500, alpha = .105, blank = false } = {}) {
+function runWorker(frame, { n = 160, max = 1500, alpha = .105, blank = false, solver = "generateWorker" } = {}) {
  const geo = canvasGeometry(frame,224);
  const {width,height,cx,cy} = geo;
  const target = new Float32Array(width*height);
@@ -27,7 +27,7 @@ function runWorker(frame, { n = 160, max = 1500, alpha = .105, blank = false } =
  const self={postMessage(m){if(m.type==='done'||m.type==='error')result=m}};
  const sandbox=vm.createContext({self,Float32Array,Uint16Array,Uint32Array,Math,Array});
  const worker=script.slice(script.indexOf('function generateWorker()'),script.indexOf('function cancelGeneration'));
- vm.runInContext(worker+';generateWorker()',sandbox);
+ vm.runInContext(worker+';'+solver+'()',sandbox);
  self.onmessage({data:{target,width,height,points,physicalPoints,n,max,alpha,frame,mode:"portrait"}});
  assert.equal(result?.type,'done',result?.message);
  return result;
@@ -179,4 +179,31 @@ test('original-photo provenance is retained and legacy fallback not mislabeled',
  const o={version:3,n:240,alpha:.055,frame,path:[0,120],original:'data:image/png;base64,AAAA',target:'data:image/png;base64,BBBB'};
  assert.equal(validateProject(o).originalAvailable,true);assert.equal(validateProject({...o,originalAvailable:false}).originalAvailable,false);
  assert.equal(validateProject({...o,version:2,original:undefined}).originalAvailable,false);
+});
+
+test('feature-aware portrait worker returns a valid continuous path within the budget',()=>{
+ const f=normalizeFrame({shape:'rectangle',width:40.64,height:50.8,inset:2});
+ const r=runWorker(f,{n:120,max:950,alpha:.04,solver:'generateFeatureWorker'});
+ assert.ok(r.path.length>2&&r.path.length<=951);near(r.length,chordLength(r.path,120,f),1e-5);
+});
+test('layered worker produces aligned color data and valid continuous geometry',()=>{
+ const f=normalizeFrame({shape:'rectangle',width:40.64,height:50.8,inset:2});
+ const r=runWorker(f,{n:120,max:1500,alpha:.10,solver:'generateLayeredWorker'});
+ assert.ok(r.path.length>2&&r.path.length<=1501);assert.equal(r.colors.length,r.path.length);
+ assert.equal(r.colors[0],0);assert.equal(r.colors[1],0);assert.ok(r.colors.every(c=>c===0||c===1));
+ let switches=0;for(let i=2;i<r.colors.length;i++)if(r.colors[i]!==r.colors[i-1])switches++;
+ assert.ok(switches<=2);near(r.length,chordLength(r.path,120,f),1e-5);
+});
+test('layered project preserves both thread lengths and correct switch instructions',()=>{
+ const frame=normalizeFrame({shape:'rectangle',width:40.64,height:50.8,inset:2}),o={version:4,n:200,alpha:.04,frame,path:[0,100,1,101,2],colors:[0,0,1,1,0],completed:1};
+ const p=validateProject(o),lengths=threadByColor(p);
+ assert.equal(p.version,4);assert.equal(p.colors.join(','),'0,0,1,1,0');near(lengths[0]+lengths[1],p.threadCm/100*1.15,1e-8);
+ assert.equal(isColorSwitch(p,2),true);assert.equal(isColorSwitch(p,3),false);assert.equal(isColorSwitch(p,4),true);
+ assert.match(instructionForPass(p,2),/SWITCH TO WHITE.*nail 101.*nail 2/);
+ assert.match(instructionForPass(p,4),/SWITCH TO BLACK/);
+ assert.throws(()=>validateProject({...o,colors:[0,0,1]}));assert.throws(()=>validateProject({...o,colors:[0,1,0,1,0]}));
+});
+test('new profiles preserve geometry and explicitly opt into layers',()=>{
+ const f=normalizeFrame({shape:'rectangle',width:40.64,height:50.8,inset:2});
+ const fine=benchmarkPreset('fine',f),layered=benchmarkPreset('layered',f);assert.equal(fine.n,280);assert.equal(fine.alpha,.025);assert.equal(fine.layered,false);assert.equal(layered.layered,true);assert.equal(layered.max,8000);assert.equal(layered.alpha,.04);
 });
