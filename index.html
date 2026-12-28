@@ -54,10 +54,10 @@
     <div class="pair"><div class="control"><label for="frameW">Width</label><input type="number" id="frameW" min="10" max="152.4" step=".1" value="50"></div><div class="control"><label for="frameH">Height</label><input type="number" id="frameH" min="10" max="152.4" step=".1" value="50"></div></div>
     <div class="pair"><div class="control"><label for="inset">Nail inset</label><input type="number" id="inset" min=".3" max="10" step=".1" value="2"><small>From each outside edge</small></div><div class="control"><label for="unit">Units</label><select id="unit"><option value="cm">cm</option><option value="in">inches</option></select><button id="swapFrame" class="linkbtn" style="margin-top:7px" type="button">Swap width &amp; height</button></div></div>
     <div id="frameSummary" class="callout" style="margin-bottom:17px"></div>
-    <div class="control"><label for="nails">Number of nails <span class="measure" id="nailsv"></span></label><input id="nails" type="range" min="80" max="280" step="10" value="200"><small>More nails give finer detail. 200 works well for a first large piece.</small></div>
-    <div class="control"><label for="qualityPreset">Detail preset</label><select id="qualityPreset"><option value="quick">Quick preview · up to 1,500 passes</option><option value="balanced" selected>Balanced · up to 3,500 passes</option><option value="detail">High detail · up to 7,000 passes</option><option value="custom">Custom</option></select><small>Higher detail favors finer, lighter passes. Nail count and frame stay unchanged.</small></div>
-    <div class="control"><label for="lines">Maximum thread passes <span class="measure" id="linesv"></span></label><input id="lines" type="range" min="500" max="8000" step="250" value="3500"></div>
-    <div class="control"><label for="weight">Thread darkness <span class="measure" id="weightv"></span></label><input id="weight" type="range" min=".025" max=".2" step=".005" value=".065"><small>Lower values use more subtle strands; higher values create bolder lines.</small></div>
+    <div class="control"><label for="nails">Number of nails <span class="measure" id="nailsv"></span></label><input id="nails" type="range" min="80" max="280" step="10" value="240"><small>Presets recommend a tested count, adjusted for the board perimeter. You can still choose your own count.</small></div>
+    <div class="control"><label for="qualityPreset">Detail preset</label><select id="qualityPreset"><option value="quick">Quick preview · up to 1,500 passes</option><option value="efficient">Efficient · up to 3,000 passes</option><option value="balanced" selected>Balanced · up to 4,500 passes</option><option value="detail">High detail · up to 7,000 passes</option><option value="custom">Custom</option></select><small id="presetHint">Benchmarked offline against original photos. Presets set nails, pass limit and darkness; board dimensions stay unchanged.</small></div>
+    <div class="control"><label for="lines">Maximum thread passes <span class="measure" id="linesv"></span></label><input id="lines" type="range" min="500" max="8000" step="250" value="4500"></div>
+    <div class="control"><label for="weight">Thread darkness <span class="measure" id="weightv"></span></label><input id="weight" type="range" min=".025" max=".2" step=".005" value=".055"><small>Lower values use more subtle strands; higher values create bolder lines.</small></div>
     
     <button id="generate" class="btn full">Generate string art</button>
     <button id="cancel" class="btn secondary full hidden" style="margin-top:8px">Cancel generation</button>
@@ -68,7 +68,7 @@
     <div class="stage"><div class="canvasWrap"><canvas id="art" width="800" height="800" aria-label="String art preview"></canvas></div></div>
     <div class="stageCaption" id="caption">A preview will appear after generation.</div>
     <div class="metricrow"><div class="metric"><b id="statN">—</b><span>Nails</span></div><div class="metric"><b id="statL">—</b><span>Thread passes</span></div><div class="metric"><b id="statT">—</b><span>Estimated thread</span></div></div>
-    <div id="patternAssessment" class="assessment" hidden><div class="assessmentHead"><strong>Pattern quality check</strong><span id="patternGrade" class="grade"></span></div><div class="qualityTrack"><div id="qualityFill"></div></div><div id="patternMetrics" class="assessmentMetrics"></div><p id="patternAdvice" class="sub"></p><p class="micro">A comparison of the simulated artwork and prepared image, not a guarantee of resemblance or physical build quality.</p></div>
+    <div id="patternAssessment" class="assessment" hidden><div class="assessmentHead"><strong>Pattern quality check</strong><span id="patternGrade" class="grade"></span></div><div class="qualityTrack"><div id="qualityFill"></div></div><div id="patternMetrics" class="assessmentMetrics"></div><p id="patternAdvice" class="sub"></p><p class="micro" id="qualityReference">Main score compares the rendered simulation to the original grayscale crop; prepared-target match is shown separately. Neither guarantees physical build quality.</p></div>
     <div class="actions"><button id="startGuide" class="btn" disabled>Start winding</button><button id="export" class="btn secondary" disabled>Download nail list</button><button id="printGuide" class="btn secondary" disabled>Print / save guide</button></div>
     <div class="actions" style="margin-top:10px"><button id="savePNG" class="btn secondary tiny" disabled>Save artwork PNG</button><button id="projectSave" class="btn secondary tiny" disabled>Export project</button><button id="projectOpen" class="btn secondary tiny">Open project</button><input id="projectFile" type="file" accept=".json,application/json" hidden></div>
   </div><div class="callout"><strong>Before winding:</strong> Check the eyes, nose, mouth, and silhouette in split view. If those features are not recognizable, change the crop, focus or thread settings and regenerate.</div></div>
@@ -102,6 +102,7 @@
 const $=id=>document.getElementById(id), $$=q=>Array.from(document.querySelectorAll(q));
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));const fmt=v=>Number(v).toLocaleString(undefined,{maximumFractionDigits:1});
 const SIZE=224;const storeKey='threadloom-project-v1';
+let sourceIsPrepared=false;
 let source=null, sourceName='', result=null, worker=null, generation=0, activeView='pattern', completed=0, timer=null, currentTab='design', targetCanvas=document.createElement('canvas'), patternCanvas=document.createElement('canvas'), sourceCanvas=document.createElement('canvas'), originalCanvas=document.createElement('canvas');
 targetCanvas.width=targetCanvas.height=SIZE;patternCanvas.width=patternCanvas.height=1200;sourceCanvas.width=sourceCanvas.height=SIZE;
 const pContext=patternCanvas.getContext('2d'), tContext=targetCanvas.getContext('2d',{willReadFrequently:true}), sContext=sourceCanvas.getContext('2d');
@@ -115,6 +116,14 @@ function normalizeFrame(f){
 }
 function innerFrame(f){return {width:f.width-2*f.inset,height:f.height-2*f.inset}}
 function perimeter(f){const d=innerFrame(f);return f.shape==='circle'?Math.PI*d.width:2*(d.width+d.height)}
+// Offline validation selected these Pareto-style quality/work tiers (see benchmarks).
+function benchmarkPreset(key,frame){
+ const profiles={quick:{n:200,max:1500,alpha:.10},efficient:{n:240,max:3000,alpha:.075},balanced:{n:240,max:4500,alpha:.055},detail:{n:240,max:7000,alpha:.04}};
+ const profile=profiles[key];if(!profile)return null;
+ // Target at least 5 mm nominal spacing where the slider's 80-nail minimum permits.
+ const cap=Math.max(80,Math.floor(perimeter(frame)*10/5/10)*10);
+ return {...profile,n:Math.min(profile.n,cap),limited:cap<profile.n};
+}
 // Nail 1: top center. Equal distance along the inset perimeter, clockwise.
 function nailPoint(i,n,f){
  const {width:w,height:h}=innerFrame(f);
@@ -139,7 +148,7 @@ function updateFrameSummary(f=currentFrame()){const d=innerFrame(f),n=+$('nails'
 function setStatus(msg,error=false){$('status').textContent=msg;$('status').classList.toggle('error',error)}
 function mode(tab){currentTab=tab;$$('.panel').forEach(x=>x.classList.toggle('hidden',x.id!==tab));$$('[data-tab]').forEach(x=>x.classList.toggle('active',x.dataset.tab===tab));if(tab==='guide')updateGuide();if(tab==='materials')updateMaterials();window.scrollTo({top:0,behavior:'smooth'});if(tab!=='guide')stopAuto()}
 $$('[data-tab]').forEach(b=>b.onclick=()=>mode(b.dataset.tab));$$('[data-go]').forEach(b=>b.onclick=()=>mode(b.dataset.go));
-function updateLabels(){for(const key of ['zoom','contrast','brightness','nails','lines','weight']){let v=+$(key).value;$(key+'v').textContent=key==='zoom'||key==='contrast'?v.toFixed(2)+'×':key==='weight'?Math.round(v*100)+'%':key==='brightness'?(v>0?'+':'')+v:fmt(v)}}
+function updateLabels(){for(const key of ['zoom','contrast','brightness','nails','lines','weight']){let v=+$(key).value;$(key+'v').textContent=key==='zoom'||key==='contrast'?v.toFixed(2)+'×':key==='weight'?Math.round(v*1000)/10+'%':key==='brightness'?(v>0?'+':'')+v:fmt(v)}}
 // Image analysis uses luminance (0=black, 1=white) only, no uploads or ML service.
 function boxBlur(input,w,h,r=2){
  const tmp=new Float32Array(w*h),out=new Float32Array(w*h),d=2*r+1;
@@ -219,7 +228,7 @@ function updatePhoto(){
  const prepared=enhanceGray(gray,geo.width,geo.height,mask,{auto:$('enhance').checked,contrast:+$('contrast').value,brightness:+$('brightness').value,invert:$('invert').checked,mode:$('optMode').value,focus,soft:$('softBackground').checked});
  const og=originalCanvas.getContext('2d');for(let i=0;i<gray.length;i++){const v=Math.round(gray[i]*255);img.data[i*4]=img.data[i*4+1]=img.data[i*4+2]=v;img.data[i*4+3]=255}og.putImageData(img,0,0);
  for(let i=0;i<prepared.length;i++){const v=Math.round(prepared[i]*255);img.data[i*4]=img.data[i*4+1]=img.data[i*4+2]=v}
- tContext.putImageData(img,0,0);photoInput={gray,prepared,mask,focus,width:geo.width,height:geo.height,mode:$('optMode').value};
+ tContext.putImageData(img,0,0);photoInput={gray,prepared,mask,focus,originalAvailable:!sourceIsPrepared,width:geo.width,height:geo.height,mode:$('optMode').value};
  const thumb=$('thumb').getContext('2d');thumb.fillStyle='#fff';thumb.fillRect(0,0,160,160);const ts=Math.min(160/iw,160/ih);thumb.drawImage(sourceCanvas,(160-iw*ts)/2,(160-ih*ts)/2,iw*ts,ih*ts);
  if(activeView!=='pattern'||!result)drawArt();
 }
@@ -237,17 +246,22 @@ function makeDemo(){const c=document.createElement('canvas');c.width=c.height=65
  g.strokeStyle='#646464';g.lineWidth=2.5;for(let i=0;i<3;i++){g.beginPath();g.moveTo(278,415+i*8);g.quadraticCurveTo(215,389+i*22,136,391+i*30);g.stroke();g.beginPath();g.moveTo(372,415+i*8);g.quadraticCurveTo(435,389+i*22,514,391+i*30);g.stroke()}
  return c}
 function resetPhoto(){for(const [id,val] of Object.entries({zoom:1,offsetX:0,offsetY:0,contrast:1,brightness:0,focusX:50,focusY:54,focusSize:62}))$(id).value=val;$('invert').checked=false;$('enhance').checked=true;$('softBackground').checked=false;updatePhoto()}
-function setSource(img,name){source=img;sourceName=name;$('filename').textContent=name;resetPhoto();dirty=true;result=null;completed=0;stopAuto();clearPattern();refreshResult();setStatus('Photo ready. Generate a new pattern.');if(worker)cancelGeneration(false);activeView='target';setView(activeView)}
+function setSource(img,name){sourceIsPrepared=false;source=img;sourceName=name;$('filename').textContent=name;resetPhoto();dirty=true;result=null;completed=0;stopAuto();clearPattern();refreshResult();setStatus('Photo ready. Generate a new pattern.');if(worker)cancelGeneration(false);activeView='target';setView(activeView)}
 function demo(){setSource(makeDemo(),'Example: cat portrait')}
 $('tryPortrait').onclick=()=>{const bg=getComputedStyle(document.querySelector('.exampleA')).backgroundImage,match=bg.match(/^url\(["']?(data:image\/jpeg;base64,[^"')]+)["']?\)$/);if(!match){setStatus('Example could not be loaded.',true);return}const img=new Image();img.onload=()=>{const c=document.createElement('canvas');c.width=c.height=Math.floor(img.width/2);c.getContext('2d').drawImage(img,0,0,c.width,c.height,0,0,c.width,c.height);setSource(c,'Example: studio portrait');$('optMode').value='portrait';$('qualityPreset').value='balanced';$('qualityPreset').dispatchEvent(new Event('change'));updatePhoto();generate()};img.src=match[1]};
 function loadImage(file){if(!file)return;if(!file.type.startsWith('image/')){setStatus('Choose an image file.',true);return}const url=URL.createObjectURL(file),img=new Image();img.onload=()=>{URL.revokeObjectURL(url);setSource(img,file.name)};img.onerror=()=>{URL.revokeObjectURL(url);setStatus('Could not read this image. Try JPG or PNG.',true)};img.src=url}
 $('file').onchange=e=>{loadImage(e.target.files[0]);e.target.value=''};$('drop').ondragover=e=>{e.preventDefault();$('drop').classList.add('drag')};$('drop').ondragleave=()=>$('drop').classList.remove('drag');$('drop').ondrop=e=>{e.preventDefault();$('drop').classList.remove('drag');loadImage(e.dataTransfer.files[0])};$('demo').onclick=()=>{demo();generate()};$('resetPhoto').onclick=()=>{resetPhoto();markDirty('Photo settings changed. Generate again.')};
 function markDirty(message){if(worker)cancelGeneration(false);dirty=true;setStatus(message||'Settings changed. Generate again when ready.');refreshResult()}
 for(const id of ['zoom','offsetX','offsetY','contrast','brightness','invert','enhance','optMode','focusX','focusY','focusSize','softBackground'])$(id).addEventListener('input',()=>{updatePhoto();markDirty('Photo settings changed. Generate again.');setView('target')});
-for(const id of ['nails','lines','weight'])$(id).oninput=()=>{if(id!=='nails')$('qualityPreset').value='custom';updateLabels();markDirty();updateFrameSummary();updateMaterials()};
-$('qualityPreset').onchange=()=>{const v=$('qualityPreset').value,settings={quick:[1500,.10],balanced:[3500,.065],detail:[7000,.04]}[v];if(!settings)return;$('lines').value=settings[0];$('weight').value=settings[1];updateLabels();markDirty('Detail preset changed — regenerate when ready.');updateMaterials()};
+for(const id of ['nails','lines','weight'])$(id).oninput=()=>{$('qualityPreset').value='custom';updatePresetHint();updateLabels();markDirty();updateFrameSummary();updateMaterials()};
+function updatePresetHint(){
+ const cfg=benchmarkPreset($('qualityPreset').value,currentFrame());
+ $('presetHint').textContent=cfg?cfg.n+' nails · up to '+fmt(cfg.max)+' passes · '+Math.round(cfg.alpha*1000)/10+'% darkness. '+(cfg.limited?'Nail count reduced for nominal board spacing. ':'')+'Benchmarked offline; actual passes may be fewer.': 'Custom settings. Choose a preset to restore benchmarked nail count, pass limit and darkness.';
+}
+function applyBenchmarkPreset(){const cfg=benchmarkPreset($('qualityPreset').value,currentFrame());if(cfg){$('nails').value=cfg.n;$('lines').value=cfg.max;$('weight').value=cfg.alpha}updatePresetHint();updateLabels();updateFrameSummary();}
+$('qualityPreset').onchange=()=>{applyBenchmarkPreset();markDirty('Detail preset changed — regenerate when ready.');updateMaterials()};
 let lastUnit='cm';
-function frameChanged(){const f=currentFrame();syncFrameControls(f);updatePhoto();markDirty('Frame changed. Generate a new pattern to match the layout.');setView('target');updateMaterials()}
+function frameChanged(){const f=currentFrame();syncFrameControls(f);applyBenchmarkPreset();updatePhoto();markDirty('Frame changed. Generate a new pattern to match the layout.');setView('target');updateMaterials()}
 $('shape').onchange=()=>{$('preset').value='custom';frameChanged()};
 $('preset').onchange=()=>{if($('preset').value==='custom')return;const [w,h]=$('preset').value.split('x').map(Number),factor=$('unit').value==='in'?1:2.54;$('shape').value=w===h?'square':'rectangle';$('frameW').value=+(w*factor).toFixed(3);$('frameH').value=+(h*factor).toFixed(3);frameChanged()};
 for(const id of ['frameW','frameH','inset'])$(id).onchange=()=>{$('preset').value='custom';frameChanged()};
@@ -263,9 +277,9 @@ function drawArt(){
  ctx.fillStyle='#fff';ctx.fillRect(0,0,g.width,g.height);
  if(activeView==='original'){ctx.drawImage(originalCanvas,0,0,g.width,g.height)}
  else if(activeView==='target'||dirty||!result&&!worker){ctx.drawImage(targetCanvas,0,0,g.width,g.height);if(activeView==='target'&&$('optMode').value==='portrait'&&dirty){const q=getFocus(),d=innerFrame(f),cx=g.cx+(q.x-.5)*d.width*g.scale,cy=g.cy+(q.y-.5)*d.height*g.scale;ctx.save();ctx.strokeStyle='#1d705e';ctx.lineWidth=2;ctx.setLineDash([8,6]);ctx.beginPath();ctx.ellipse(cx,cy,d.width*g.scale*q.size*.5,d.height*g.scale*q.size*.58,0,0,Math.PI*2);ctx.stroke();ctx.restore()}}
- else if(activeView==='compare'){ctx.drawImage(targetCanvas,0,0,g.width,g.height);ctx.save();ctx.beginPath();ctx.rect(g.width/2,0,g.width/2,g.height);ctx.clip();ctx.drawImage(patternCanvas,0,0,g.width,g.height);ctx.restore();ctx.strokeStyle='#527462';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(g.width/2,0);ctx.lineTo(g.width/2,g.height);ctx.stroke()}
+ else if(activeView==='compare'){ctx.drawImage(originalCanvas,0,0,g.width,g.height);ctx.save();ctx.beginPath();ctx.rect(g.width/2,0,g.width/2,g.height);ctx.clip();ctx.drawImage(patternCanvas,0,0,g.width,g.height);ctx.restore();ctx.strokeStyle='#527462';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(g.width/2,0);ctx.lineTo(g.width/2,g.height);ctx.stroke()}
  else ctx.drawImage(patternCanvas,0,0,g.width,g.height);
- $('caption').textContent=dirty?'Frame / image settings changed — regenerate to preview your new pattern.':activeView==='original'?'Original grayscale crop, before enhancement.':activeView==='target'?'Prepared grayscale target. Adjust the face focus before generating.':activeView==='compare'?'Left: target photo · Right: simulated thread art.':worker?'Generating the continuous thread path…':result?'Simulated black thread on a '+f.shape+' frame. Actual results depend on materials and tension.':'Generate to preview your thread art.';
+ $('caption').textContent=dirty?'Frame / image settings changed — regenerate to preview your new pattern.':activeView==='original'?'Original grayscale crop, before enhancement.':activeView==='target'?'Prepared grayscale target. Adjust the face focus before generating.':activeView==='compare'?'Left: '+(sourceIsPrepared?'saved prepared photo':'original photo')+' · Right: simulated thread art.':worker?'Generating the continuous thread path…':result?'Simulated black thread on a '+f.shape+' frame. Actual results depend on materials and tension.':'Generate to preview your thread art.';
 }
 function renderPasses(path,start,n,alpha,f){const ctx=pContext,g=canvasGeometry(f,1200);ctx.strokeStyle='rgba(0,0,0,'+alpha+')';ctx.lineWidth=1200/SIZE*.90;ctx.lineCap='butt';for(let i=Math.max(1,start);i<path.length;i++){const a=pixelPoint(path[i-1],n,f,g),b=pixelPoint(path[i],n,f,g);ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b);ctx.stroke()}}
 function generateWorker(){
@@ -316,7 +330,7 @@ function generate(){if(!source){setStatus('Choose an image first.',true);return}
  if(m.type==='progress'||m.type==='done'){if(m.path.length<last){clearPattern(cfg.frame);last=1}renderPasses(m.path,last,cfg.n,cfg.alpha,cfg.frame);last=m.path.length;drawArt();if(m.type==='progress'){const progress=Math.round(m.progress*100);$('genbar').style.width=progress+'%';setStatus('Winding simulated thread… '+progress+'%');return}
  worker.terminate();worker=null;
  if(m.path.length<2){cancelGeneration(false);setStatus('Could not find suitable lines. Choose a darker, higher-contrast photo.',true);return}
- result={version:3,n:cfg.n,alpha:cfg.alpha,frame:cfg.frame,path:m.path,threadCm:chordLength(m.path,cfg.n,cfg.frame),name:sourceName,target:targetCanvas.toDataURL('image/png'),original:originalCanvas.toDataURL('image/png'),optimization:$('optMode').value,focus:getFocus(),enhanced:$('enhance').checked,settings:{contrast:+$('contrast').value,brightness:+$('brightness').value,invert:$('invert').checked,soft:$('softBackground').checked}};
+ result={version:3,n:cfg.n,alpha:cfg.alpha,frame:cfg.frame,path:m.path,threadCm:chordLength(m.path,cfg.n,cfg.frame),name:sourceName,target:targetCanvas.toDataURL('image/png'),original:originalCanvas.toDataURL('image/png'),originalAvailable:!sourceIsPrepared,optimization:$('optMode').value,focus:getFocus(),enhanced:$('enhance').checked,settings:{contrast:+$('contrast').value,brightness:+$('brightness').value,invert:$('invert').checked,soft:$('softBackground').checked}};
  result.quality=calculatePatternQuality();
  $('generate').disabled=false;$('cancel').classList.add('hidden');$('genbar').style.width='100%';setStatus('Pattern ready · '+fmt(result.path.length-1)+' passes'+(result.path.length-1<cfg.max?' (stopped when further passes stopped improving the image).':'.'));refreshResult();drawArt();saveLocal();updateMaterials();if(window.innerWidth<=690&&currentTab==='design')document.querySelector('.previewcard').scrollIntoView({behavior:'smooth',block:'start'});
  }};
@@ -327,15 +341,16 @@ function generate(){if(!source){setStatus('Choose an image first.',true);return}
 $('generate').onclick=generate;$('cancel').onclick=()=>cancelGeneration();
 function threadMeters(r=result){return r?r.threadCm/100*1.15:0}
 function calculatePatternQuality(){
- if(!photoInput)return null;const {width:w,height:h,prepared,mask,focus,mode}=photoInput,canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;const g=canvas.getContext('2d',{willReadFrequently:true});g.fillStyle='white';g.fillRect(0,0,w,h);g.drawImage(patternCanvas,0,0,w,h);const data=g.getImageData(0,0,w,h).data,rendered=new Float32Array(w*h),target=new Float32Array(w*h);for(let i=0;i<rendered.length;i++){rendered[i]=1-data[i*4]/255;target[i]=1-prepared[i]}return patternMetrics(target,rendered,w,h,mask,focus,mode)
+ if(!photoInput)return null;const {width:w,height:h,gray,prepared,mask,focus,mode,originalAvailable}=photoInput,canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;const g=canvas.getContext('2d',{willReadFrequently:true});g.fillStyle='white';g.fillRect(0,0,w,h);g.drawImage(patternCanvas,0,0,w,h);const data=g.getImageData(0,0,w,h).data,rendered=new Float32Array(w*h),target=new Float32Array(w*h),original=new Float32Array(w*h);for(let i=0;i<rendered.length;i++){rendered[i]=1-data[i*4]/255;target[i]=1-prepared[i];original[i]=1-gray[i]}const preparedScore=patternMetrics(target,rendered,w,h,mask,focus,mode).score;return {...patternMetrics(originalAvailable?original:target,rendered,w,h,mask,focus,mode),preparedScore,reference:originalAvailable?'original':'prepared'}
 }
 function renderPatternAssessment(ok){
  const q=ok&&result?.quality;$('patternAssessment').hidden=!q;if(!q)return;
  const good=q.score>=75&&q.detailMatch>=.70&&q.focusFit>=.50,warn=q.score>=50&&q.detailMatch>=.35&&q.focusFit>=.25,grade=$('patternGrade');grade.textContent=good?'Promising':warn?'Review carefully':'Needs improvement';grade.className='grade '+(good?'good':warn?'warn':'bad');$('qualityFill').style.width=q.score+'%';$('qualityFill').style.background=good?'#245747':warn?'#ad7837':'#b05136';
- const items=[['Simulation match',q.score+' / 100'],['Detail similarity',Math.round(q.detailMatch*100)+'%'],['Tonal error reduction',Math.round(q.toneFit*100)+'%'],['Focus-area fit',Math.round(q.focusFit*100)+'%']];$('patternMetrics').replaceChildren();for(const [k,v] of items){let row=document.createElement('div'),a=document.createElement('span'),b=document.createElement('b');a.textContent=k;b.textContent=v;row.append(a,b);$('patternMetrics').append(row)}
+ $('qualityReference').textContent=q.reference==='original'?'Main score compares the rendered simulation to the original grayscale crop; prepared-target match is shown separately. Neither guarantees physical build quality.':'Only the saved prepared target is available in this older project; its match is not an original-photo score.';
+ const items=[[q.reference==='original'?'Original-photo match':'Saved-target match',q.score+' / 100'],['Prepared-target match',q.preparedScore+' / 100'],['Detail similarity',Math.round(q.detailMatch*100)+'%'],['Tonal error reduction',Math.round(q.toneFit*100)+'%'],['Focus-area fit',Math.round(q.focusFit*100)+'%']];$('patternMetrics').replaceChildren();for(const [k,v] of items){let row=document.createElement('div'),a=document.createElement('span'),b=document.createElement('b');a.textContent=k;b.textContent=v;row.append(a,b);$('patternMetrics').append(row)}
  $('patternAdvice').textContent=good?'The simulated tones are relatively close. Still inspect the eyes, mouth and outline in split view before winding.':warn?'Compare the face in split view. Try tighter focus, a lighter thread opacity, or the High detail preset if important features are unclear.':'Do not start winding yet unless you like this result. Crop to a simpler subject, move the focus onto its key features, or try high detail and a lower darkness setting.';
 }
-function refreshResult(){const ok=!!result&&!dirty;renderPatternAssessment(ok);for(const id of ['startGuide','export','printGuide','savePNG','projectSave'])$(id).disabled=!ok;$('statN').textContent=result?fmt(result.n):'—';$('statL').textContent=result?fmt(result.path.length-1):'—';$('statT').textContent=result?fmt(Math.ceil(threadMeters()))+' m':'—';drawArt();updateGuide()}
+function refreshResult(){const ok=!!result&&!dirty;renderPatternAssessment(ok);for(const id of ['startGuide','export','printGuide','savePNG','projectSave'])$(id).disabled=!ok;$('statN').textContent=ok?fmt(result.n):'—';$('statL').textContent=ok?fmt(result.path.length-1):'—';$('statT').textContent=ok?fmt(Math.ceil(threadMeters()))+' m':'—';drawArt();updateGuide()}
 function tilePlan(f,p){const width=f.width*10+24,height=f.height*10+24,ww=p.w-20.5,hh=p.h-32.5;return {width,height,ww,hh,cols:Math.ceil(width/ww),rows:Math.ceil(height/hh)}}
 function updateMaterials(){
  const {n,frame:f}=boardSpec(),r=result&&!dirty?result:null,d=innerFrame(f),spacing=perimeter(f)*10/n;
@@ -366,10 +381,10 @@ function validateProject(o){
  const img=v=>typeof v==='string'&&v.startsWith('data:image/png;base64,')&&v.length<4000000?v:null;
  const focus=o.focus&&[o.focus.x,o.focus.y,o.focus.size].every(Number.isFinite)?{x:clamp(o.focus.x,.15,.85),y:clamp(o.focus.y,.15,.85),size:clamp(o.focus.size,.3,.9)}:{x:.5,y:.54,size:.62};
  const settings=o.settings&&typeof o.settings==='object'?{contrast:clamp(Number(o.settings.contrast)||1,.65,2.2),brightness:clamp(Number(o.settings.brightness)||0,-40,40),invert:!!o.settings.invert,soft:!!o.settings.soft}:{contrast:1,brightness:0,invert:false,soft:false};
- return {version:3,frame:f,n:o.n,alpha:o.alpha,path:o.path,threadCm:chordLength(o.path,o.n,f),name:String(o.name||'Imported pattern').slice(0,120),target:img(o.target),original:img(o.original),optimization:o.optimization==='portrait'?'portrait':'balanced',focus,enhanced:!!o.enhanced,settings,completed:clamp(Math.floor(+o.completed||0),0,o.path.length-1)}
+ return {version:3,frame:f,n:o.n,alpha:o.alpha,path:o.path,threadCm:chordLength(o.path,o.n,f),name:String(o.name||'Imported pattern').slice(0,120),target:img(o.target),original:img(o.original),originalAvailable:!!img(o.original)&&o.originalAvailable!==false,optimization:o.optimization==='portrait'?'portrait':'balanced',focus,enhanced:!!o.enhanced,settings,completed:clamp(Math.floor(+o.completed||0),0,o.path.length-1)}
 }
 function restore(o){
- const p=validateProject(o);if(worker)cancelGeneration(false);stopAuto();result=p;completed=p.completed;dirty=false;sourceName=p.name;$('filename').textContent=p.name;
+ const p=validateProject(o);if(worker)cancelGeneration(false);stopAuto();result=p;completed=p.completed;dirty=false;sourceName=p.name;sourceIsPrepared=!p.originalAvailable;$('filename').textContent=p.name;
  for(const [id,val] of Object.entries({zoom:1,offsetX:0,offsetY:0,contrast:p.original?p.settings.contrast:1,brightness:p.original?p.settings.brightness:0,focusX:p.focus.x*100,focusY:p.focus.y*100,focusSize:p.focus.size*100}))$(id).value=val;$('invert').checked=!!p.original&&p.settings.invert;$('enhance').checked=!!p.original&&p.enhanced;$('softBackground').checked=!!p.original&&p.settings.soft;$('optMode').value=p.optimization;$('qualityPreset').value='custom';$('focusControls').hidden=p.optimization!=='portrait';
  $('nails').value=p.n;$('weight').value=p.alpha;$('lines').value=clamp(Math.ceil((p.path.length-1)/250)*250,500,8000);$('unit').value='cm';lastUnit='cm';$('preset').value='custom';syncFrameControls(p.frame);
  clearPattern(p.frame);renderPasses(p.path,1,p.n,p.alpha,p.frame);source=null;photoInput=null;
@@ -380,7 +395,7 @@ function restore(o){
    if(o.version===1)crop.getContext('2d').drawImage(img,0,0,iw,ih);else {const sx=(img.width-img.width*d.width/p.frame.width)/2,sy=(img.height-img.height*d.height/p.frame.height)/2;crop.getContext('2d').drawImage(img,sx,sy,img.width-2*sx,img.height-2*sy,0,0,iw,ih)}
    source=crop;updatePhoto();p.target=targetCanvas.toDataURL('image/png');p.original=originalCanvas.toDataURL('image/png');p.enhanced=$('enhance').checked;p.settings={contrast:+$('contrast').value,brightness:+$('brightness').value,invert:$('invert').checked,soft:$('softBackground').checked};p.quality=calculatePatternQuality();refreshResult();drawArt();saveLocal()
  };img.src=p.original||p.target}
- updateLabels();refreshResult();setView('pattern');$('genbar').style.width='100%';setStatus('Project restored. Continue winding at your saved pass.');updateMaterials();if(o.version!==1)saveLocal()
+ updatePresetHint();updateLabels();refreshResult();setView('pattern');$('genbar').style.width='100%';setStatus('Project restored. Continue winding at your saved pass.');updateMaterials();if(o.version!==1)saveLocal()
 }
 $('projectFile').onchange=async e=>{let f=e.target.files[0];if(f)try{if(f.size>6000000)throw Error('Project is too large.');restore(JSON.parse(await f.text()))}catch(err){setStatus(err.message,true)}e.target.value=''};
 $('startGuide').onclick=()=>mode('guide');
@@ -417,7 +432,7 @@ $('template').onclick=()=>{
  printHTML('<style>@page { size: '+(p.label==='Letter'?'letter':'A4')+'; margin: 10mm; }</style>'+pages)};
 $('offline').onclick=async()=>{try{const resp=await fetch(location.href,{cache:'no-cache'});if(!resp.ok)throw Error();const html=await resp.text();if(!html.includes('function generateWorker'))throw Error();dl(html,'Threadloom.html','text/html;charset=utf-8')}catch(e){alert('The offline download is unavailable from this location. If you already opened Threadloom.html, keep that original file.')}};
 syncFrameControls(currentFrame());clearPattern();updateLabels();updateMaterials();let restored=false;try{const saved=localStorage.getItem(storeKey);if(saved){restore(JSON.parse(saved));restored=true}}catch(e){}
-if(!restored){demo();generate()}
+if(!restored){applyBenchmarkPreset();demo();generate()}
 </script>
 </body>
 </html>
